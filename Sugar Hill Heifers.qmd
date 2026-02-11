@@ -44,27 +44,28 @@ pacman::p_load(
   zoo
   )
 
-# pull data 
-data_pull <- read_csv('DHI/Sugar_Hill_Dairy.csv')
+
+data_pull <- read_csv("DHI/SugarHillDairy.csv", col_types = cols(.default = "c")) %>%
+  # 1. Clean ID strings
+  mutate(
+    CTL   = CTL %>% str_remove("^0\\.") %>% str_remove("\\..*$"),
+    COWID = str_remove(COWID, "\\..*$")
+  ) %>%
+  # 2. Fill gaps (ID first, then group for metadata)
+  fill(CTL, .direction = "down") %>% 
+  group_by(CTL) %>%
+  fill(HERD, CTLH, COWID, BIRTHD, LACTNO, STATUS, LFTHDTE, .direction = "down") %>%
+  ungroup() %>%
+  # 3. Drop the last 4 columns safely
+  select(-(last_col(5):last_col()))
 
 heifer_count <- read_csv('DHI Extra/Sugar Hill Dairy Heifer Count.csv')
 
-events <- data_pull |> 
-  fill(HERD:VCKDTE)
+# # pull out shifted rows drastically dropping rows 
+# shifted_rows <- data_pull |> 
+#   filter(is.na(EVENT) & is.na(DATE)) |>
+#   select(-EVENT, -DATE) |>
+#   rename(EVENT = USER21, DATE = USERD)
 
-# pull out shifted rows
-shifted_rows <- events |> 
-  filter(is.na(EVENT) & is.na(DATE)) |>
-  select(-EVENT, -DATE) |>
-  rename(EVENT = USER21, DATE = USERD)
-
-# fill rows back in
-missing_rows <- which(is.na(events$EVENT))
-stopifnot(length(missing_rows) == nrow(shifted_rows))
-events[missing_rows, names(shifted_rows)] <- shifted_rows
-
-# delete extra columns
-events2 <- events |> 
-  select(1:which(names(events) == "EVENT"))
 ```
 
