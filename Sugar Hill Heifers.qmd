@@ -1,0 +1,70 @@
+---
+title: "Sugar Hill Dairy Heifer Report"
+author: "<img src='images/ac-logo.png' width='50' /> <br> Animal Clinic LLC"
+date: "`r Sys.Date()`"
+format:
+  html:
+    page-layout: full
+    theme: flatly
+    df_print: paged
+    toc: true
+    toc-location: left
+    number-sections: false
+    code-fold: true
+execute:
+  message: false
+  warning: false
+  echo: false
+embed-resources: true
+
+---
+
+```{r}
+#| label: setup
+#| include: false
+
+if (!require("pacman")) install.packages("pacman")
+pacman::p_load(
+  broom,
+  tidyverse,
+  dtplyr,
+  gt,
+  arrow,
+  rmarkdown,
+  lubridate,
+  quarto, 
+  arrow,
+  survival,
+  survminer,
+  ggsurvfit,
+  flextable,
+  gtsummary,
+  marginaleffects,
+  scales,
+  zoo
+  )
+
+# pull data 
+data_pull <- read_csv('DHI/Sugar_Hill_Dairy.csv')
+
+heifer_count <- read_csv('DHI Extra/Sugar Hill Dairy Heifer Count.csv')
+
+events <- data_pull |> 
+  fill(HERD:VCKDTE)
+
+# pull out shifted rows
+shifted_rows <- events |> 
+  filter(is.na(EVENT) & is.na(DATE)) |>
+  select(-EVENT, -DATE) |>
+  rename(EVENT = USER21, DATE = USERD)
+
+# fill rows back in
+missing_rows <- which(is.na(events$EVENT))
+stopifnot(length(missing_rows) == nrow(shifted_rows))
+events[missing_rows, names(shifted_rows)] <- shifted_rows
+
+# delete extra columns
+events2 <- events |> 
+  select(1:which(names(events) == "EVENT"))
+```
+

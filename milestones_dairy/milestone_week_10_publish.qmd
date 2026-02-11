@@ -46,9 +46,17 @@ pacman::p_load(
   )
 
 # pull data 
+events_formatted <- read_parquet('../data/intermediate_files/events_formatted.parquet')
 
+animals <- read_parquet('../data/intermediate_files/animals.parquet')
   
 # load functions
+source('../functions/fxn_load_os_fxns.R')
+fxn_load_os_fxns()
+
+#create in line code variables
+date_max_pull <- max(events_formatted$date_event, na.rm = TRUE)
+farm_name <- unique(events_formatted$location_event)
 
 # set up key vectors 
 
@@ -59,15 +67,15 @@ pacman::p_load(
 #| label: open-html-r
 #| eval: false
 
-# 1. Define the file path
-file_paths <- c("images/farm_report_2024_herd_2108e.htm",
-                "images/farm_report_2024_herd_2755f.htm",
-                "images/farm_report_2025_herd_2108e.htm",
-                "images/farm_report_2025_herd_2755f.htm"
-                )
-
-# 2. Open the browser
-walk(file_paths, browseURL)
+# # 1. Define the file path
+# file_paths <- c("images/farm_report_2024_herd_2108e.htm",
+#                 "images/farm_report_2024_herd_2755f.htm",
+#                 "images/farm_report_2025_herd_2108e.htm",
+#                 "images/farm_report_2025_herd_2755f.htm"
+#                 )
+# 
+# # 2. Open the browser
+# walk(file_paths, browseURL)
 
 ```
 
