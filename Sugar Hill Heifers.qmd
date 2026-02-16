@@ -45,27 +45,173 @@ pacman::p_load(
   )
 
 
-data_pull <- read_csv("DHI/SugarHillDairy.csv", col_types = cols(.default = "c")) %>%
-  # 1. Clean ID strings
+data_pull <- read_csv("DHI/SugarHillDairy.csv", col_types = cols(.default = "c")) |> 
   mutate(
-    CTL   = CTL %>% str_remove("^0\\.") %>% str_remove("\\..*$"),
+    CTL   = CTL|> 
+      str_remove("^0\\.")|> 
+      str_remove("\\..*$"),
     COWID = str_remove(COWID, "\\..*$")
-  ) %>%
-  # 2. Fill gaps (ID first, then group for metadata)
-  fill(CTL, .direction = "down") %>% 
-  group_by(CTL) %>%
-  fill(HERD, CTLH, COWID, BIRTHD, LACTNO, STATUS, LFTHDTE, .direction = "down") %>%
-  ungroup() %>%
-  # 3. Drop the last 4 columns safely
-  select(-(last_col(5):last_col()))
+  ) |> 
+  filter(!is.na(HERD)) |> 
+  distinct(CTL, .keep_all = TRUE) 
+
+data_pull_dates <- data_pull |> 
+  mutate(date_event = mdy(DATE),
+         date_birth = mdy(BIRTHD),
+         date_left = mdy(LFTHDTE))
+
+heifer_data <- data_pull_dates |> 
+  filter(CTLH == "H") |> 
+  mutate( date_end = coalesce(date_left, date_pull), 
+          age_months_num = floor(as.numeric(date_end - date_birth) / 30.44), 
+          age_label = ifelse(age_months_num == 1, "1 month",
+                             paste0(age_months_num, " months")))
+
 
 heifer_count <- read_csv('DHI Extra/Sugar Hill Dairy Heifer Count.csv')
 
-# # pull out shifted rows drastically dropping rows 
-# shifted_rows <- data_pull |> 
-#   filter(is.na(EVENT) & is.na(DATE)) |>
-#   select(-EVENT, -DATE) |>
-#   rename(EVENT = USER21, DATE = USERD)
+
+date_pull <- max(data_pull_dates$date_event, na.rm = TRUE)
+
+date_pull
+
+```
+
+```{r}
+#| label: Inventory
+#| include: false
+
+death_data <- heifer_data |> 
+  select(HERD, CTL, date_birth, date_left, date_end, age_months_num, age_label) |> 
+  filter(!is.na(date_birth)) 
+
+month_seq <- seq(
+  from = floor_date(min(death_data$date_birth, na.rm = TRUE), "month"), 
+  to   = floor_date(max(death_data$date_end, na.rm = TRUE), "month"), 
+  by   = "1 month"
+)
+
+# 1. Create the monthly inventory by age group
+heifer_inventory_age <- map_dfr(month_seq, function(m) {
+  death_data |>
+    filter(date_birth <= m & date_end >= m) |>
+    mutate(
+      age_at_time = as.numeric(difftime(m, date_birth, units = "days")) / 30.44,
+      
+      age_group = case_when(
+        age_at_time <= 3  ~ "0-3 Months",
+        age_at_time <= 12 ~ "3-12 Months",
+        age_at_time <= 24 ~ "12-24 Months",
+        age_at_time > 24  ~ "> 24 Months"
+      )
+    ) |>
+    group_by(age_group) |>
+    summarise(count = n(), .groups = "drop") |>
+    mutate(Month = m)
+})
+
+inventory_table <- heifer_inventory_age |>
+  pivot_wider(names_from = age_group, values_from = count, values_fill = 0) |>
+  select(Month, `0-3 Months`, `3-12 Months`, `12-24 Months`, `> 24 Months`) |>
+  arrange(desc(Month))
+
+
+```
+
+
+
+
+```{r}
+#| label: Heifer Mortality Rate
+#| include: false
+
+
+months_df <- tibble(analysis_month = month_seq)
+
+heifer_monthly_status <- death_data |>
+  cross_join(months_df) |>
+  filter(analysis_month >= floor_date(date_birth, "month") & 
+         analysis_month <= floor_date(date_end, "month")) |>
+  mutate(
+    died_this_month = if_else(
+      !is.na(date_left) & floor_date(date_end, "month") == analysis_month, 
+      1, 0
+    )
+  )
+
+mortality_summary <- heifer_monthly_status |>
+  group_by(analysis_month) |>
+  summarise(
+    total_heifers  = n(),
+    total_deaths   = sum(died_this_month),
+    mortality_rate = (total_deaths / total_heifers) * 100
+  ) |>
+  arrange(analysis_month)
+
+mortality_report <- mortality_summary|>
+  mutate(
+    Mortality_Percent = round(mortality_rate, 1),
+  )
+
+mortality_report_3yr <- mortality_report |>
+  slice_max(order_by = analysis_month, n = 36)
+
+ggplot(mortality_report_3yr, aes(x = analysis_month, y = Mortality_Percent)) + 
+  geom_line(color = "#2c3e50", linewidth = 1) + 
+  geom_point(color = "#e74c3c", size = 2) +
+  
+  scale_x_date(
+    date_breaks = "1 month", 
+    date_labels = "%b %y",      
+    expand = c(0.02, 0.02)      
+  ) +
+  
+  scale_y_continuous(
+    labels = label_percent(scale = 1), 
+    limits = c(0, NA)          
+  ) +
+  
+  labs(
+    title = "Heifer Mortality Rate Over Time",
+    subtitle = "Last 36 months of herd performance",
+    x = "Reporting Month",
+    y = "Mortality Rate (%)",
+    caption = "Data Source: Sugar Hill Dairy"
+  ) +
+  
+  theme_minimal(base_size = 12) +
+  theme(
+    axis.text.x = element_text(angle = 45, vjust = 1, hjust = 1, size = 9),
+    panel.grid.minor = element_blank(),
+    plot.title = element_text(face = "bold", size = 16),
+    plot.subtitle = element_text(color = "grey40"),
+    axis.title = element_text(face = "bold")
+  )
+
+```
+
+
+```{r}
+#| label: Heifer Mortality Rate
+#| include: false
+
+death_by_age_data <- death_data |> 
+  filter(!is.na(date_left)) 
+
+ggplot(death_by_age_data, aes(x = age_months_num)) +
+  geom_histogram(
+    binwidth = 1, # Each bar represents 1 month of age
+    fill = "#2c3e50", 
+    color = "white"
+  ) +
+  scale_x_continuous(breaks = seq(0, 24, by = 2)) +
+  labs(
+    title = "Heifer Mortality by Age",
+    subtitle = "Distribution of age at time of death",
+    x = "Age in Months",
+    y = "Number of Deaths"
+  ) +
+  theme_minimal()
 
 ```
 
