@@ -1,6 +1,7 @@
 ---
-title: "Sugar Hill Dairy Heifer Report"
-author: "<img src='images/ac-logo.png' width='50' /> <br> Animal Clinic LLC"
+title: "Sugarhill Dairy"
+subtitle: "Heifer Report"
+author: "<img src='milestones_dairy/images/ac logo.jpeg' width='150' /> <br> Dr. Sarah Hills"
 date: "`r Sys.Date()`"
 format:
   html:
@@ -16,7 +17,8 @@ execute:
   warning: false
   echo: false
 embed-resources: true
-
+params:
+  event:
 ---
 
 ```{r}
@@ -60,6 +62,12 @@ data_pull_dates <- data_pull |>
          date_birth = mdy(BIRTHD),
          date_left = mdy(LFTHDTE))
 
+
+heifer_count <- read_csv('DHI Extra/Sugar Hill Dairy Heifer Count.csv')
+
+
+date_pull <- max(data_pull_dates$date_event, na.rm = TRUE)
+
 heifer_data <- data_pull_dates |> 
   filter(CTLH == "H") |> 
   mutate( date_end = coalesce(date_left, date_pull), 
@@ -67,19 +75,11 @@ heifer_data <- data_pull_dates |>
           age_label = ifelse(age_months_num == 1, "1 month",
                              paste0(age_months_num, " months")))
 
-
-heifer_count <- read_csv('DHI Extra/Sugar Hill Dairy Heifer Count.csv')
-
-
-date_pull <- max(data_pull_dates$date_event, na.rm = TRUE)
-
-date_pull
-
 ```
 
 ```{r}
 #| label: Inventory
-#| include: false
+#| echo: false
 
 death_data <- heifer_data |> 
   select(HERD, CTL, date_birth, date_left, date_end, age_months_num, age_label) |> 
@@ -91,7 +91,6 @@ month_seq <- seq(
   by   = "1 month"
 )
 
-# 1. Create the monthly inventory by age group
 heifer_inventory_age <- map_dfr(month_seq, function(m) {
   death_data |>
     filter(date_birth <= m & date_end >= m) |>
@@ -115,26 +114,70 @@ inventory_table <- heifer_inventory_age |>
   select(Month, `0-3 Months`, `3-12 Months`, `12-24 Months`, `> 24 Months`) |>
   arrange(desc(Month))
 
+report_table_data <- inventory_table |>
+  slice_max(order_by = Month, n = 12) |>
+  mutate(Total = `0-3 Months` + `3-12 Months` + `12-24 Months` + `> 24 Months`) |> 
+  arrange(Month) 
 
+aesthetic_table <- report_table_data |>
+  gt() |>
+
+  tab_header(
+    title = md("**Sugarhill Dairy: Heifer Inventory Report**"),
+    subtitle = "Monthly Animal Counts by Age Category (Last 12 Months)"
+  ) |>
+ 
+  fmt_date(
+    columns = Month,
+    date_style = "yM"
+  ) |>
+  cols_align(
+    align = "center",
+    columns = everything()
+  ) |>
+  cols_align(
+    align = "left",
+    columns = Month
+  ) |>
+
+  tab_style(
+    style = cell_fill(color = "gray95"),
+    locations = cells_body(columns = Total)
+  ) |>
+
+  opt_row_striping() |>
+  tab_options(
+    table.width = pct(100),
+    heading.title.font.size = 20,
+    column_labels.font.weight = "bold"
+  )
+
+aesthetic_table
 ```
 
-
-
-
 ```{r}
-#| label: Heifer Mortality Rate
-#| include: false
+#| label: Mortality Rate by Month
+#| echo: false
 
+death_data <- heifer_data |> 
+  select(HERD, CTL, date_birth, date_left, date_end, age_months_num, age_label) |> 
+  filter(!is.na(date_birth)) 
+
+month_seq <- seq(
+  from = floor_date(min(death_data$date_birth, na.rm = TRUE), "month"), 
+  to   = floor_date(max(death_data$date_end, na.rm = TRUE), "month") - months(1), 
+  by   = "1 month"
+)
 
 months_df <- tibble(analysis_month = month_seq)
 
 heifer_monthly_status <- death_data |>
   cross_join(months_df) |>
   filter(analysis_month >= floor_date(date_birth, "month") & 
-         analysis_month <= floor_date(date_end, "month")) |>
+         analysis_month <= floor_date(date_left, "month")) |>
   mutate(
     died_this_month = if_else(
-      !is.na(date_left) & floor_date(date_end, "month") == analysis_month, 
+      !is.na(date_left) & floor_date(date_left, "month") == analysis_month, 
       1, 0
     )
   )
@@ -157,43 +200,50 @@ mortality_report_3yr <- mortality_report |>
   slice_max(order_by = analysis_month, n = 36)
 
 ggplot(mortality_report_3yr, aes(x = analysis_month, y = Mortality_Percent)) + 
+  # 1. The Lines and Points
   geom_line(color = "#2c3e50", linewidth = 1) + 
   geom_point(color = "#e74c3c", size = 2) +
   
+  # 2. Add the Fractions (Total Dead / Total Heifers)
+  geom_text(
+    aes(label = paste0(total_deaths, "/", total_heifers)),
+    vjust = -1.5,      # Push text above the point
+    size = 3,          # Keep text small and professional
+    color = "grey30",
+    check_overlap = TRUE # Prevents labels from crashing into each other
+  ) +
+  
+  # 3. Formatting the Axes
   scale_x_date(
     date_breaks = "1 month", 
     date_labels = "%b %y",      
-    expand = c(0.02, 0.02)      
+    expand = c(0.05, 0.05)      
   ) +
-  
   scale_y_continuous(
     labels = label_percent(scale = 1), 
-    limits = c(0, NA)          
+    limits = c(0, max(mortality_report_3yr$Mortality_Percent) + 5) # Leave room for labels
   ) +
   
+  # 4. Labels and Theme
   labs(
     title = "Heifer Mortality Rate Over Time",
-    subtitle = "Last 36 months of herd performance",
+    subtitle = "Labels show (Number of Deaths / Total Monthly Inventory)",
     x = "Reporting Month",
     y = "Mortality Rate (%)",
     caption = "Data Source: Sugar Hill Dairy"
   ) +
-  
   theme_minimal(base_size = 12) +
   theme(
     axis.text.x = element_text(angle = 45, vjust = 1, hjust = 1, size = 9),
     panel.grid.minor = element_blank(),
     plot.title = element_text(face = "bold", size = 16),
-    plot.subtitle = element_text(color = "grey40"),
     axis.title = element_text(face = "bold")
   )
-
 ```
 
-
 ```{r}
-#| label: Heifer Mortality Rate
-#| include: false
+#| label: Mortality Rate by Age
+#| echo: false
 
 death_by_age_data <- death_data |> 
   filter(!is.na(date_left)) 
@@ -212,6 +262,58 @@ ggplot(death_by_age_data, aes(x = age_months_num)) +
     y = "Number of Deaths"
   ) +
   theme_minimal()
+
+```
+
+```{r}
+#| label: Data Cleaning
+#| echo: false
+
+data_pull <- read_csv("DHI/SugarHillDairy.csv", col_types = cols(.default = "c")) |> 
+  mutate(
+    CTL   = CTL|> 
+      str_remove("^0\\.")|> 
+      str_remove("\\..*$"),
+    COWID = str_remove(COWID, "\\..*$")
+  ) |> 
+  filter(!is.na(HERD)) |> 
+  distinct(CTL, .keep_all = TRUE) 
+
+data_clean <- data_pull |> 
+  mutate(date_event = mdy(DATE),
+         date_birth = mdy(BIRTHD),
+         date_left = mdy(LFTHDTE)) |> 
+  filter(CTLH == "H",
+         is.na(date_birth))
+
+no_birthday_table <- data_clean |>
+  filter(is.na(date_birth)) |>
+ 
+  select(CTL, date_birth) |>
+  
+  gt() |>
+  tab_header(
+    title = md("**Sugar Hill Dairy: Heifers with No Birthday**"),
+    subtitle = "Please verify these animals in the herd management software"
+  ) |>
+ 
+  cols_label(
+    CTL = "Animal ID (CTL)",
+    date_birth = "Birth Date"
+  ) |>
+  
+  sub_missing(
+    columns = date_birth,
+    missing_text = "Missing"
+  ) |>
+  opt_row_striping() |>
+  tab_options(
+    table.width = pct(60), 
+    heading.title.font.size = 20,
+    column_labels.font.weight = "bold"
+  )
+
+no_birthday_table
 
 ```
 
