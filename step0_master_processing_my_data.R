@@ -53,9 +53,9 @@ source("functions/fxn_treatment.R")
 #Create a list of time periods (number of days) by which denominators will be created.  
 #The standard options are 21, 30, 90, 365.  However any number works.
 #You can add or delete as you wish, except for yearly. Yearly needs to stay
-denominator_time_periods<-c(#21, 
+denominator_time_periods<-c(21, 
                             30, 
-                            #90, 
+                            90, 
                             365) #do NOT delete the yearly option or you will break the data_dictionary
 
 ### day of phase parameters-----------------------------------
@@ -72,7 +72,7 @@ fxn_parse_remark <- fxn_parse_remark_default
 fxn_parse_protocols <- fxn_parse_protocols_default
 
 ### locations  ((turn on only one location function) ----------
-set_farm_name <- "Example Herd" # this is old
+#set_farm_name <- "Example Herd" # this is old
 fxn_assign_location_event <- fxn_assign_location_event_default
 #fxn_assign_location_event <- fxn_assign_location_event_parnell_ANON
 
@@ -92,8 +92,6 @@ fxn_assign_treatment <- fxn_assign_treatment_template
 # still count as the same event - this is under development
 set_outcome_gap_animal <- 1
 set_outcome_gap_lactation <- 1
-
-
 
 
 ## Set up processing -------------------------------
@@ -181,14 +179,14 @@ quarto::quarto_render("step3_create_denominators_lact_dim_season.qmd") # denomin
 rm(list = ls()) # clean environment
 
 ## quick check data reports--------------------------------
-quarto::quarto_render("report_explore_event_types.qmd")
-quarto::quarto_render("report_data_dictionary.qmd")
-
-## Gerard's lameness report ---------------------------
-quarto::quarto_render("report_explore_lame.qmd")
-
-## Example reports ---------------------------
-quarto::quarto_render("report_how_to_use_denominators.qmd")
+# quarto::quarto_render("report_explore_event_types.qmd")
+# quarto::quarto_render("report_data_dictionary.qmd")
+# 
+# ## Gerard's lameness report ---------------------------
+# quarto::quarto_render("report_explore_lame.qmd")
+# 
+# ## Example reports ---------------------------
+# quarto::quarto_render("report_how_to_use_denominators.qmd")
 
 
 # FUTURE STUFF ---------------------------

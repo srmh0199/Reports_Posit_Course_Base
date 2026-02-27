@@ -38,7 +38,7 @@ data_pull_max<-max(animals$data_pull_date_max)
 
 # setes data to be use
 date_end_deno <- unique(animals$data_pull_date_max)
-date_start_deno <- date_end_deno - 365
+date_start_deno <- date_end_deno - 720
 label_deno <- year(date_end_deno)
 
 # data set create function
@@ -46,7 +46,7 @@ fxn_create_deno <- function(label = label_deno,
                             date_start = date_start_deno,
                             date_end = date_end_deno){
 # needs error checks  
-  time_period_text <- label
+time_period_text <- label
 date_start <- ymd(date_start)
 date_end <- ymd(date_end)
 

@@ -1,5 +1,3 @@
-
-
 library(tidyverse)
 library(dtplyr)
 library(gt)
@@ -50,47 +48,45 @@ events2 <- events|>
   ## name the breed variable--------------------
   mutate(breed = CBRD)|>
   ##format dates--------------------------------------- 
-  mutate(date_event = lubridate::mdy(Date),
-
+mutate(date_event = lubridate::mdy(Date),
+       
        date_birth = lubridate::mdy(BDAT),
-
+       
        date_fresh = lubridate::mdy(FDAT),
        date_dry = lubridate::mdy(DDAT),
-
+       
        date_enrolled = lubridate::mdy(EDAT),
        date_archived = lubridate::mdy(ARDAT),
-
+       
        date_heat = lubridate::mdy(HDAT), #unnecessary to pull
        date_concieved = lubridate::mdy(CDAT), #unnecessary to pull
        date_aborted = lubridate::mdy(ABDAT), #unnecessary to pull
        date_repro_dx = lubridate::mdy(PODAT) #unnecessary to pull
-       )|>
+)|>
   ##parse numbers -------------------
-  mutate(dim_event = parse_number(DIM), 
+mutate(dim_event = parse_number(AGE), 
        lact_number = parse_number(LACT))|>
   arrange(id_animal, date_event)|>
   ## de deuplicates rows (or not) according to setting--------------
-  fxn_de_duplicate()|>
+fxn_de_duplicate()|>
   ##replace missing values in remark and protocols to allow grouping later----------------
-  mutate(protocols = str_replace_na(Protocols, 'BLANK_UNKNOWN'), 
+mutate(protocols = str_replace_na(Protocols, 'BLANK_UNKNOWN'), 
        remark = str_replace_na(Remark, 'BLANK_UNKNOWN'),
        event = str_replace_na(Event, 'BLANK_UNKNOWN'))|>
   
   ##add standard event types-----------------
-  fxn_assign_event_type_default()|>
+fxn_assign_event_type_default()|>
   ##add event location --------------
-  fxn_assign_location_event()|>
+fxn_assign_location_event()|>
   ##parse remarks and protocols-----------------
-  fxn_parse_remark()|>
+fxn_parse_remark()|>
   fxn_parse_protocols()|>
   ##detect lesion location---------------------
-  fxn_detect_location_lesion()|>
-    ##qc enrollment---------------------
-  mutate(qc_diff_bdat_edat = as.numeric(date_enrolled-date_birth)
-         ) |> 
+fxn_detect_location_lesion()|>
+  ##qc enrollment---------------------
+mutate(qc_diff_bdat_edat = as.numeric(date_enrolled-date_birth)
+) |> 
   as_tibble()
-
-
 
 #create event type template---------------------
 template_event_type <- events2|>
@@ -198,14 +194,6 @@ qc_event_type<-events2|>
   ungroup()
 
 write_parquet(qc_event_type, 'data/qc_files/qc_event_type.parquet')
-
-
-
-
-
-
-
-
 
 
 

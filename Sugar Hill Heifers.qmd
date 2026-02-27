@@ -54,7 +54,6 @@ data_pull <- read_csv("DHI/SugarHillDairy.csv", col_types = cols(.default = "c")
       str_remove("\\..*$"),
     COWID = str_remove(COWID, "\\..*$")
   ) |> 
-  filter(!is.na(HERD)) |> 
   distinct(CTL, .keep_all = TRUE) 
 
 data_pull_dates <- data_pull |> 
@@ -77,12 +76,25 @@ heifer_data <- data_pull_dates |>
 
 ```
 
+The goal of the below report was to assess the overall data keeping practices and performance of the heifers. Key takeaways:
+
+-   Heifer health events are not currently being entered into DHI
+
+-   There are animals that need to be removed from the system
+
+-   Implementing data recording protocols will be beneficial in accurately assessing performance
+
+### Heifer Inventory:
+
+The table below lists the total number of animals in each category of age that currently exist in your DHI software. I am suspicious that these numbers are inaccurate and that the data may need to be cleaned.
+
 ```{r}
+
 #| label: Inventory
 #| echo: false
 
 death_data <- heifer_data |> 
-  select(HERD, CTL, date_birth, date_left, date_end, age_months_num, age_label) |> 
+  select(CTL, date_birth, date_left, date_end, age_months_num, age_label) |> 
   filter(!is.na(date_birth)) 
 
 month_seq <- seq(
@@ -155,12 +167,101 @@ aesthetic_table <- report_table_data |>
 aesthetic_table
 ```
 
+## Data Faults:
+
+Below are two tables showing heifers \> 24 months of age that are still listed as heifers as well as heifers with no birth date in the system.
+
+```{r}
+#| label: Overstay Heifers
+#| echo: false
+
+old_heifers <- heifer_data |> 
+  select(CTL, date_birth, date_left, date_end, age_months_num, age_label) |> 
+  filter(!is.na(date_birth))
+
+overstay_heifers <- heifer_data |> 
+  filter(
+    is.na(date_left),           # Only active animals
+    age_months_num > 24,         # Only those over the target age
+    !is.na(date_birth)           # Exclude errors
+  ) |> 
+  select(CTL, date_birth, age_months_num) |> 
+  arrange(desc(age_months_num))
+
+# Create a clean table for your report
+overstay_report <- overstay_heifers |> 
+  gt() |> 
+  tab_header(
+    title = md("**Action Required: Heifers > 24 Months**"),
+    subtitle = "Current active inventory exceeding freshening targets"
+  ) |> 
+  cols_label(
+    CTL = "Animal ID",
+    date_birth = "Birth Date",
+    age_months_num = "Current Age (mo)"
+  ) |> 
+  # Highlight the age column to draw the eye
+  tab_style(
+    style = cell_text(color = "red", weight = "bold"),
+    locations = cells_body(columns = age_months_num)
+  )
+
+overstay_report
+  
+```
+
+```{r}
+#| label: Data Cleaning
+#| echo: false
+
+data_clean <- data_pull |> 
+  mutate(date_event = mdy(DATE),
+         date_birth = mdy(BIRTHD),
+         date_left = mdy(LFTHDTE)) |> 
+  filter(CTLH == "H",
+         is.na(date_birth))
+
+no_birthday_table <- data_clean |>
+  filter(is.na(date_birth)) |>
+ 
+  select(CTL, date_birth) |>
+  
+  gt() |>
+  tab_header(
+    title = md("**Sugar Hill Dairy: Heifers with No Birthday**"),
+    subtitle = "Please verify these animals in the herd management software"
+  ) |>
+ 
+  cols_label(
+    CTL = "Animal ID (CTL)",
+    date_birth = "Birth Date"
+  ) |>
+  
+  sub_missing(
+    columns = date_birth,
+    missing_text = "Missing"
+  ) |>
+  opt_row_striping() |>
+  tab_options(
+    table.width = pct(60), 
+    heading.title.font.size = 20,
+    column_labels.font.weight = "bold"
+  )
+
+no_birthday_table
+
+```
+
+## Mortality Rate:
+
+With the data available below is a look at mortality rate or non-completion rate over time. This graph counts an animal as non-complete if there is a left date during lactation 0, or while they are a heifer. I do want to reiterate that the data we are assessing does not seem to be complete.
+
 ```{r}
 #| label: Mortality Rate by Month
 #| echo: false
 
-death_data <- heifer_data |> 
-  select(HERD, CTL, date_birth, date_left, date_end, age_months_num, age_label) |> 
+death_data <- heifer_data|> 
+  select(CTL, date_birth, date_left, date_end, age_months_num, age_label) |> 
   filter(!is.na(date_birth)) 
 
 month_seq <- seq(
@@ -174,7 +275,7 @@ months_df <- tibble(analysis_month = month_seq)
 heifer_monthly_status <- death_data |>
   cross_join(months_df) |>
   filter(analysis_month >= floor_date(date_birth, "month") & 
-         analysis_month <= floor_date(date_left, "month")) |>
+         analysis_month <= floor_date(date_end, "month")) |>
   mutate(
     died_this_month = if_else(
       !is.na(date_left) & floor_date(date_left, "month") == analysis_month, 
@@ -241,6 +342,8 @@ ggplot(mortality_report_3yr, aes(x = analysis_month, y = Mortality_Percent)) +
   )
 ```
 
+The graph below charts the number of non-completions by age.
+
 ```{r}
 #| label: Mortality Rate by Age
 #| echo: false
@@ -265,55 +368,6 @@ ggplot(death_by_age_data, aes(x = age_months_num)) +
 
 ```
 
-```{r}
-#| label: Data Cleaning
-#| echo: false
+Assessing non-completion rate as well as morbiditiy rate would be extremely helpful in evaluating the overall performance of the heifers. There are currently no health events being put into DHI for heifers. Creating a system to properly document and record health events would be very useful. In addition to this report I have created a binder with record sheets for your calf care team and printed protocols for different health events.
 
-data_pull <- read_csv("DHI/SugarHillDairy.csv", col_types = cols(.default = "c")) |> 
-  mutate(
-    CTL   = CTL|> 
-      str_remove("^0\\.")|> 
-      str_remove("\\..*$"),
-    COWID = str_remove(COWID, "\\..*$")
-  ) |> 
-  filter(!is.na(HERD)) |> 
-  distinct(CTL, .keep_all = TRUE) 
-
-data_clean <- data_pull |> 
-  mutate(date_event = mdy(DATE),
-         date_birth = mdy(BIRTHD),
-         date_left = mdy(LFTHDTE)) |> 
-  filter(CTLH == "H",
-         is.na(date_birth))
-
-no_birthday_table <- data_clean |>
-  filter(is.na(date_birth)) |>
- 
-  select(CTL, date_birth) |>
-  
-  gt() |>
-  tab_header(
-    title = md("**Sugar Hill Dairy: Heifers with No Birthday**"),
-    subtitle = "Please verify these animals in the herd management software"
-  ) |>
- 
-  cols_label(
-    CTL = "Animal ID (CTL)",
-    date_birth = "Birth Date"
-  ) |>
-  
-  sub_missing(
-    columns = date_birth,
-    missing_text = "Missing"
-  ) |>
-  opt_row_striping() |>
-  tab_options(
-    table.width = pct(60), 
-    heading.title.font.size = 20,
-    column_labels.font.weight = "bold"
-  )
-
-no_birthday_table
-
-```
-
+Please let us know if you have any questions or concerns.

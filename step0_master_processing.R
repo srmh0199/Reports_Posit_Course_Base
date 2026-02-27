@@ -94,8 +94,6 @@ set_outcome_gap_animal <- 1
 set_outcome_gap_lactation <- 1
 
 
-
-
 ## Set up processing -------------------------------
 #**** Modify This Section***
 
